@@ -211,15 +211,28 @@ impl Explorer {
     }
 
     pub(super) fn write_pane_state(&self) {
-        exec::write_pane_state(&self.pane, &crate::obj! { "home" => self.home.clone(), "root" => self.root.clone() });
+        let mut state = crate::obj! { "home" => self.home.clone(), "root" => self.root.clone() };
+        if let Some(back) = &self.back {
+            state.set("back", Value::Str(back.clone()));
+        }
+        exec::write_pane_state(&self.pane, &state);
     }
 
-    /// Another folder as the root of the tree: from the menu (Set as root), or its parent (Backspace).
+    /// Another folder as the root of the tree: from the menu (Set as root), or its parent (Backspace). It leaves a
+    /// folder revealed outside the space folder.
     pub(super) fn set_root(&mut self, dir: &str) {
+        self.move_root(dir, None);
+    }
+
+    /// Another folder as the root of the tree, and the root to go back to when it is a folder revealed outside the
+    /// space folder (back).
+    fn move_root(&mut self, dir: &str, back: Option<String>) {
         let dir = paths::resolve(&[dir]);
-        if self.stopped || dir == self.root {
+        // Without case on Windows (paths::relative), unlike the JS: the same folder written another way is no move.
+        if self.stopped || paths::relative(&self.root, &dir).is_empty() {
             return;
         }
+        self.back = back;
         let from = self.root.clone();
         self.save();
         self.root = dir.clone();
@@ -235,14 +248,87 @@ impl Explorer {
         self.repos.clear();
         self.git_watcher = None;
         // Going up: the folder left is selected.
-        let back = rel_of(&self.root, &from);
-        if !back.is_empty() && !paths::leaves(&back) {
-            self.reveal_rel(&back);
+        let left = rel_of(&self.root, &from);
+        if !left.is_empty() && !paths::leaves(&left) {
+            self.reveal_rel(&left);
         }
         self.watch_root();
         self.build_rows();
         self.render();
         self.init_git(AfterGit::Refresh);
+    }
+
+    /// A folder peek asked for, revealed once no question is open (a name being typed, a confirmation, a choice):
+    /// looked at each tick.
+    pub(super) fn reveal_pending(&mut self) {
+        let s = &self.state;
+        if self.pending_reveal.is_none() || s.prompt.is_some() || s.confirm.is_some() || s.choice.is_some() {
+            return;
+        }
+        if let Some(folder) = self.pending_reveal.take() {
+            self.reveal_folder(&folder);
+        }
+    }
+
+    /// A folder peek asked for (a link clicked, an agent): every other folder folded, the folders down to it and the
+    /// folder itself unfolded, and it selected. Under the root, in the tree as it is; else under the space folder,
+    /// back at the space folder; elsewhere, the folder becomes the root for a while, the line at the bottom saying so
+    /// and leading back to the root it had (back).
+    pub(super) fn reveal_folder(&mut self, folder: &str) {
+        let dir = paths::resolve(&[folder]);
+        // A folder gone meanwhile, on a network share (\\host\share, its name read before anything reaches it) or
+        // behind a link to one, is left alone.
+        let share = dir.starts_with("\\\\");
+        if self.stopped || share || exec::remote_link(&dir, "") || !std::fs::metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            return;
+        }
+        // Its name as on disk (peek src, the folder Src: Windows finds it, but the tree compares names exactly).
+        let dir = on_disk(dir);
+        self.state.menu = None;
+        let rel = match (super::rel_under(&dir, &self.root), super::rel_under(&dir, &self.home)) {
+            (Some(rel), None) => rel,
+            // Under a folder shown for a while (back), one of the space folder's parents: the space folder first.
+            (Some(rel), Some(_)) if self.back.is_none() => rel,
+            (_, Some(rel)) => {
+                let home = self.home.clone();
+                self.set_root(&home);
+                rel
+            }
+            (None, None) => {
+                // Already away: still back to the root left first; none when that is the folder itself.
+                let back = self.back.clone().unwrap_or_else(|| self.root.clone());
+                let same = paths::relative(&back, &dir).is_empty();
+                self.move_root(&dir, (!same).then_some(back));
+                String::new()
+            }
+        };
+        self.state.filter = None;
+        self.state.changed = false;
+        self.state.expanded = vec![String::new()];
+        if rel.is_empty() {
+            self.state.selected = None;
+            self.state.cursor = 0;
+            self.state.top = 0;
+            self.build_rows();
+            self.save();
+        } else {
+            self.expand(&rel);
+            self.reveal_rel(&rel);
+        }
+        self.render();
+    }
+
+    /// Leaves a folder revealed outside the space folder: back to the root it had, or to the space folder when that
+    /// one is gone.
+    pub(super) fn leave_back(&mut self) {
+        let Some(back) = self.back.clone() else { return };
+        let to = if std::fs::metadata(&back).is_ok_and(|m| m.is_dir()) { back } else { self.home.clone() };
+        self.set_root(&to);
+        // Already the root (a saved state's back): the line goes all the same.
+        if self.back.take().is_some() {
+            self.write_pane_state();
+            self.render();
+        }
     }
 
     pub(super) fn reveal(&mut self) {
@@ -309,5 +395,33 @@ impl Explorer {
             let shown = actions::Shown::default();
             self.run_action(move |_| later(move || actions::preview(&abs, &root, &pane, 0.0, false, true, &shown)));
         }
+    }
+}
+
+/// A folder's path with its names as on disk, Windows' file names ignoring case; as given elsewhere, or when a link
+/// along it leads elsewhere (canonicalize follows links).
+fn on_disk(dir: String) -> String {
+    if !cfg!(windows) {
+        return dir;
+    }
+    let Ok(real) = std::fs::canonicalize(&dir) else { return dir };
+    let real = exec::strip_verbatim(real.to_string_lossy().into_owned());
+    if real.to_lowercase() == dir.to_lowercase() { real } else { dir }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::on_disk;
+
+    #[test]
+    fn on_disk_gives_the_names_as_on_disk() {
+        let tmp = std::env::temp_dir().join(format!("hx-on-disk-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join("Src")).unwrap();
+        let real = std::fs::canonicalize(&tmp).unwrap();
+        let real = crate::core::exec::strip_verbatim(real.to_string_lossy().into_owned());
+        assert_eq!(on_disk(format!(r"{real}\src")), format!(r"{real}\Src"));
+        // Missing: as given.
+        assert_eq!(on_disk(format!(r"{real}\gone")), format!(r"{real}\gone"));
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

@@ -1,0 +1,10 @@
+# A folder revealed outside the space folder, left with escape: back at the space folder, the line gone.
+size 60 16
+file README.md # Hello\n
+file src/main.rs fn main() {}\n
+file ../other/notes.txt notes\n
+state settings.json {"glyphs":"unicode","theme":"dark","updateCheck":false,"follow":false}
+env EXPLORER_REVEAL=$ROOT/other
+start
+keys escape
+until 2800

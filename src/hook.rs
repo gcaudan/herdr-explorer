@@ -11,6 +11,8 @@
 //!   hook --focused tab.focused event: the tab shown noted (core::shown); a tab under review leads to its review
 //!                  (actions::scm)
 //!
+//! peek on a folder calls reveal: the tab's explorer reveals it, opened for it when the tab has none.
+//!
 //! Each run also saves the state folder for peek. Where herdr fails or an answer lacks what it reads, the hook
 //! stops with code 1, without the stack.
 
@@ -101,9 +103,18 @@ fn rect(r: &Value, key: &str) -> f64 {
     json::num(r.get("rect").and_then(|r| r.get(key)))
 }
 
-/// Opens the explorer in the tab; tree: the tree root, when Set as root had moved it away from the space folder
-/// before a herdr restart. Gives the explorer's pane.
-fn open(panes: &[Value], tab: &Value, root: Option<String>, tree: Option<String>) -> R<String> {
+/// Where a new explorer's tree starts, besides its space folder. tree: the tree root, when Set as root or a reveal had
+/// moved it away from the space folder before a herdr restart; back: the root that a reveal outside the space folder
+/// goes back to; reveal: a folder to reveal at once (peek).
+#[derive(Default)]
+struct Start {
+    tree: Option<String>,
+    back: Option<String>,
+    reveal: Option<String>,
+}
+
+/// Opens the explorer in the tab, its tree as start says. Gives the explorer's pane.
+fn open(panes: &[Value], tab: &Value, root: Option<String>, start: Start) -> R<String> {
     let right = right();
     let first = some(panes.first())?;
     // The top-left pane: the explorer takes its place and pushes it to the right. Docked on the right: the top-right
@@ -119,14 +130,24 @@ fn open(panes: &[Value], tab: &Value, root: Option<String>, tree: Option<String>
     let before = focused_tab()?;
 
     let root = root.unwrap_or_else(|| str_of(target, "cwd"));
+    // The tab's reveal request file as it is now: one written while the explorer starts is still taken, an older one
+    // left alone.
+    let seen = actions::explorer_request_file(&json::text(tab)).map_or(0.0, |f| exec::mtime_ms(&f));
     let plugin = exec::plugin();
     let mut args = vec!["plugin", "pane", "open", "--plugin", &plugin, "--entrypoint", "tree"];
     args.extend(["--placement", "split", "--target-pane", &target_id, "--direction", "right"]);
-    let root_env = format!("EXPLORER_ROOT={root}");
-    args.extend(["--env", &root_env]);
-    let tree_env = tree.map(|t| format!("EXPLORER_TREE={t}"));
-    if let Some(t) = &tree_env {
-        args.extend(["--env", t]);
+    let envs: Vec<String> = [
+        ("EXPLORER_ROOT", Some(root)),
+        ("EXPLORER_TREE", start.tree),
+        ("EXPLORER_BACK", start.back),
+        ("EXPLORER_REVEAL", start.reveal),
+        ("EXPLORER_SEEN", Some(json::number(seen))),
+    ]
+    .into_iter()
+    .filter_map(|(k, v)| v.map(|v| format!("{k}={v}")))
+    .collect();
+    for e in &envs {
+        args.extend(["--env", e]);
     }
     args.push("--no-focus");
     let opened = herdr(&args)?;
@@ -211,6 +232,20 @@ pub fn run(args: &[String]) -> i32 {
     }
 }
 
+/// peek on a folder: the explorer of the pane's tab reveals it, opened when the tab has none (on the folder of the
+/// pane peek runs in), without the focus. Gives why it cannot be.
+pub fn reveal(pane: &str, folder: &str) -> Option<String> {
+    let Some(tab) = actions::tab_of(pane) else { return Some("Cannot reveal".into()) };
+    if tab.panes.iter().any(|p| own_labelled(p, LABEL)) {
+        return (!actions::ask_reveal(&tab.id(), folder)).then(|| "Cannot reveal".into());
+    }
+    let id = tab.me.get("tab_id").cloned().unwrap_or(Value::Null);
+    // The space folder of the pane peek runs in, as the toggle takes the focused pane's.
+    let home = tab.me.get("cwd").filter(|c| c.truthy()).map(json::text);
+    let start = Start { reveal: Some(folder.into()), ..Start::default() };
+    open(&tab.panes, &id, home, start).is_err().then(|| "Cannot open the explorer".into())
+}
+
 fn hook(args: &[String]) -> R<()> {
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let ctx = env_json("HERDR_PLUGIN_CONTEXT_JSON")?;
@@ -230,7 +265,7 @@ fn hook(args: &[String]) -> R<()> {
             herdr(&["pane", "close", &str_of(explorer, "pane_id")])?;
         } else if panes.iter().any(|p| !own_label(p)) || panes.iter().any(|p| !own_pane(p)) {
             // The labels first: a terminal among them spares asking herdr about the others.
-            open(&panes, tab, cwd_of(&ctx), None)?;
+            open(&panes, tab, cwd_of(&ctx), Start::default())?;
         }
     } else if has("--search") || has("--scm") {
         // Any failure ignored here.
@@ -282,7 +317,7 @@ fn hook(args: &[String]) -> R<()> {
             let root = if ctx.get("workspace_id") == tab.get("workspace_id") { cwd_of(&ctx) } else { None };
             // Not in the editor's tab, opened as a tab of its own.
             if panes.len() == 1 && !own_pane(&panes[0]) {
-                open(&panes, tab.get("tab_id").unwrap_or(&Value::Null), root, None)?;
+                open(&panes, tab.get("tab_id").unwrap_or(&Value::Null), root, Start::default())?;
             }
         }
         let _ = check.join();
@@ -385,7 +420,9 @@ fn restore() -> R<()> {
                 let saved = exec::read_pane_state(&str_of(explorer, "pane_id"));
                 let home = exists(saved.get("home"), true);
                 let tree = home.as_ref().and_then(|_| exists(saved.get("root"), true));
-                anchor = open(&rest, &tab, home, tree)?;
+                // Kept even when gone: leaving the folder outside then leads to the space folder.
+                let back = tree.as_ref().and_then(|_| saved.get("back").and_then(Value::as_str)).map(String::from);
+                anchor = open(&rest, &tab, home, Start { tree, back, reveal: None })?;
             }
             // The preview's tabs whose file still exists, the one shown first among them.
             let shown =

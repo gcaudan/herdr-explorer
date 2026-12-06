@@ -5,6 +5,7 @@ use super::{Act, Choice, Explorer, Run, later};
 use crate::core::actions;
 use crate::core::ui::{Ask, Button};
 use crate::core::{exec, paths, setup, update};
+use crate::json;
 use std::rc::Rc;
 
 /// The setup's offer, told from the other choices by its title.
@@ -140,6 +141,13 @@ impl Explorer {
         self.shown_watch = None;
         self.update_watch = None;
         self.requests = None;
-        self.screen.restart(&[("EXPLORER_TREE".into(), self.root.clone())]);
+        let seen = self.reveal_requests.as_ref().map(|(_, seen)| *seen).or(self.reveal_seen);
+        // A folder still waiting for a question to close (the setup's offer) is revealed by the next process.
+        self.screen.restart(&[
+            ("EXPLORER_TREE".into(), self.root.clone()),
+            ("EXPLORER_BACK".into(), self.back.clone().unwrap_or_default()),
+            ("EXPLORER_REVEAL".into(), self.pending_reveal.clone().unwrap_or_default()),
+            ("EXPLORER_SEEN".into(), seen.map(json::number).unwrap_or_default()),
+        ]);
     }
 }

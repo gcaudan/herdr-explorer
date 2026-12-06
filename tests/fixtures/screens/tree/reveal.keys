@@ -1,0 +1,12 @@
+# A folder peek opened the explorer for, under the space folder: the folders unfolded before folded, the folder
+# and those above it unfolded, and the folder selected.
+size 60 16
+file README.md # Hello\n
+file docs/guide.md # Guide\n
+file src/main.rs fn main() {}\n
+file src/deep/a.txt a\n
+state settings.json {"glyphs":"unicode","theme":"dark","updateCheck":false,"follow":false}
+state expanded.json {"$ROOT/work":["docs"]}
+env EXPLORER_REVEAL=$ROOT/work/src/deep
+start
+until 2800

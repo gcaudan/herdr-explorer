@@ -198,6 +198,10 @@ impl Explorer {
         if self.state.changed && close {
             return self.show_changed(false);
         }
+        // A folder revealed outside the space folder: back to the root it left.
+        if self.back.is_some() && close {
+            return self.leave_back();
+        }
         self.list_key(k);
     }
 
@@ -476,6 +480,8 @@ impl Explorer {
             if let Some(f) = &mut self.state.filter {
                 f.active = true;
                 self.render();
+            } else if btn == 0 && !self.state.changed && self.back.is_some() {
+                self.leave_back();
             }
             return;
         }

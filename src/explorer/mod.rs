@@ -253,6 +253,9 @@ fn save_width(width: &Mutex<f64>, w: f64) {
 pub struct Explorer {
     home: String,
     root: String,
+    /// The root to go back to, while a folder revealed outside the space folder (peek) is the root: the line at the
+    /// bottom says so, and leads back.
+    back: Option<String>,
     pane: String,
     save_file: Option<String>,
     settings: Value,
@@ -318,6 +321,14 @@ pub struct Explorer {
     forced: bool,
     /// The tab's request file (a file opened from the search), watched, and its time last seen.
     requests: Option<(Watch, f64)>,
+    /// The explorer's own request file (explorer-<tab>.json: a folder peek reveals), watched, and its time last seen.
+    reveal_requests: Option<(Watch, f64)>,
+    /// The time of the reveal request file already seen, until it is watched (EXPLORER_SEEN): as it was when the
+    /// hook opened the explorer, so that a request written while it starts is still taken, or the previous process's
+    /// across a restart. Without it, the file as it is once watched.
+    reveal_seen: Option<f64>,
+    /// A folder peek asked for, revealed once no question is open (EXPLORER_REVEAL: peek opened this explorer for it).
+    pending_reveal: Option<String>,
     keys_watch: Option<Watch>,
     settings_watch: Option<Watch>,
 }
@@ -356,11 +367,6 @@ fn big(dir: &str) -> bool {
     dir == paths::root(dir) || !paths::leaves(&up)
 }
 
-/// A file's modification time in ms, 0 when missing (watchFile's stat).
-fn mtime_ms(file: &str) -> f64 {
-    std::fs::metadata(file).ok().and_then(|m| m.modified().ok()).map_or(0.0, crate::core::clock::ms)
-}
-
 /// Runs the pane: the process's exit code.
 pub fn run(args: &[String]) -> i32 {
     worker::quiet_panics();
@@ -383,6 +389,12 @@ impl Explorer {
         let root = exec::env_var("EXPLORER_TREE")
             .filter(|r| !r.is_empty())
             .map_or_else(|| home.clone(), |t| paths::resolve(&[&t]));
+        // Away from the space folder on a folder revealed there, before a restart: the root to go back to.
+        // Without case on Windows, as move_root.
+        let away = !paths::relative(&home, &root).is_empty();
+        let back = exec::env_var("EXPLORER_BACK").filter(|b| !b.is_empty() && away).map(|b| paths::resolve(&[&b]));
+        let pending_reveal = exec::env_var("EXPLORER_REVEAL").filter(|r| !r.is_empty());
+        let reveal_seen = exec::env_var("EXPLORER_SEEN").and_then(|s| s.parse().ok());
         let pane = exec::env_var("HERDR_PANE_ID").unwrap_or_default();
         let save_file = exec::env_var("HERDR_PLUGIN_STATE_DIR")
             .filter(|d| !d.is_empty())
@@ -428,6 +440,7 @@ impl Explorer {
         let notice = update::just_updated();
         Ok(Explorer {
             home,
+            back,
             root,
             pane,
             save_file,
@@ -495,6 +508,9 @@ impl Explorer {
             last_cwd: None,
             forced: false,
             requests: None,
+            reveal_requests: None,
+            reveal_seen,
+            pending_reveal,
             keys_watch,
             settings_watch,
         })
@@ -520,8 +536,15 @@ impl Explorer {
                         }
                         // No state folder: nothing to watch.
                         let Some(file) = actions::request_file(&tab) else { return };
-                        let seen = mtime_ms(&file);
+                        let seen = exec::mtime_ms(&file);
                         ex.requests = Some((Watch::new(&file, Duration::from_millis(300)), seen));
+                        if let Some(file) = actions::explorer_request_file(&tab) {
+                            let watch = Watch::new(&file, Duration::from_millis(300));
+                            let seen = ex.reveal_seen.unwrap_or_else(|| exec::mtime_ms(&file));
+                            ex.reveal_requests = Some((watch, seen));
+                            // Written before it was watched.
+                            ex.reveal_request();
+                        }
                     })
                 }));
             })
@@ -552,6 +575,8 @@ impl Explorer {
         self.write_pane_state();
         self.load();
         self.build_rows();
+        // Opened by peek for a folder: revealed at once.
+        self.reveal_pending();
         self.render();
         self.init_git(AfterGit::Refresh);
         let now = Instant::now();
@@ -607,7 +632,7 @@ impl Explorer {
         all.extend(self.version_watch.iter().map(update::VersionWatch::due));
         all.extend(self.width_at.iter().map(|&t| Some(t)));
         all.extend([&self.keys_watch, &self.settings_watch, &self.shown_watch].into_iter().flatten().map(Watch::due));
-        all.extend(self.requests.iter().map(|(w, _)| w.due()));
+        all.extend(self.requests.iter().chain(&self.reveal_requests).map(|(w, _)| w.due()));
         if !self.keeper_busy {
             // Held by a check on the worker: its result wakes the loop, which looks again.
             all.push(self.keeper.try_lock().ok().and_then(|k| k.due()));
@@ -692,6 +717,10 @@ impl Explorer {
         if self.requests.as_mut().is_some_and(|(w, _)| w.poll()) {
             self.request();
         }
+        if self.reveal_requests.as_mut().is_some_and(|(w, _)| w.poll()) {
+            self.reveal_request();
+        }
+        self.reveal_pending();
         if due(&mut self.notice_at) {
             self.notice = None;
             self.render();

@@ -505,6 +505,18 @@ pub fn request_file(tab: &str) -> Option<String> {
     exec::tab_file("preview", tab)
 }
 
+/// The explorer of a tab reads its own requests from another file of the state folder: a folder to reveal (peek),
+/// which the preview's file cannot carry, as the preview would take it for a file to show.
+pub fn explorer_request_file(tab: &str) -> Option<String> {
+    exec::tab_file("explorer", tab)
+}
+
+/// Asks the explorer of a tab to reveal a folder: written whole, as the explorer polls it. False when it cannot be.
+pub fn ask_reveal(tab: &str, folder: &str) -> bool {
+    let request = crate::json::stringify(&crate::obj! { "folder" => folder });
+    explorer_request_file(tab).is_some_and(|f| exec::write_atomic(&f, &request))
+}
+
 /// What else a preview is asked (showPreview's last argument). marks: the parts to highlight, [{ from, to, a, b }]
 /// (1-based lines, and columns a to b included, 0 for whole lines). view: "diff" to show the file's git changes rather
 /// than the file. keep: in a kept tab of the preview, rather than the temporary one that the next file replaces (a
@@ -586,11 +598,7 @@ pub fn preview(abs: &str, root: &str, pane: &str, line: f64, focus: bool, open: 
         write();
     }
     // seen: the request file as it is now, so that a request written while the preview starts is still taken.
-    let seen = file
-        .as_deref()
-        .and_then(|f| std::fs::metadata(f).ok())
-        .and_then(|m| m.modified().ok())
-        .map_or(0.0, crate::core::clock::ms);
+    let seen = file.as_deref().map_or(0.0, exec::mtime_ms);
     let (line, seen, tab_id) = (crate::json::number(line), crate::json::number(seen), tab.id());
     let marks = crate::json::stringify(&Value::Arr(o.marks.clone()));
     let tabs = o.tabs.as_ref().map(crate::json::stringify);

@@ -30,7 +30,7 @@ Plugin id `gcaudan.explorer` · herdr 0.9.4 or later · Linux, macOS and Windows
   it.
 - **Show a file from an agent**: `bin/herdr-explorer peek file:line`, and a Claude Code skill that calls it, show a
   file at a line in the tab's preview, so that an agent points you at the code it talks about. `ctrl`+click on a
-  `file://` link in the terminal shows that file the same way.
+  `file://` link in the terminal shows that file the same way, and `peek <folder>` reveals a folder in the tab's explorer.
 - **Insert into terminal**: types a file's path, relative and quoted, into the terminal next to the explorer;
   prefixed with `@` when an agent such as Claude Code runs there.
 - **Preview**: one pane per tab, with VS Code-style tabs (temporary or kept): syntax highlighting for 27 languages and formats, rendered

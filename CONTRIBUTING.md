@@ -88,9 +88,9 @@ works](docs/architecture.md#how-it-works).
 | `scripts/test-herdr.sh` | run a herdr of its own on this clone, apart from the herdr in use |
 | `scripts/check.sh`    | every check, see [Tests](#tests)                                                             |
 | `src/cli.rs`, `main.rs` | the command line: subcommands, `--version`                                                 |
-| `src/hook.rs`         | startup restore, herdr's events (new, closed and focused tabs, agent turns) and the toggle, search and source control actions. Opens and places the explorer |
+| `src/hook.rs`         | startup restore, herdr's events (new, closed and focused tabs, agent turns) and the toggle, search and source control actions. Opens and places the explorer, and reveals a folder for `peek` |
 | `src/launch.rs`       | launcher that keeps the explorer and preview panes alive across self-restarts (exit code 75) |
-| `src/peek.rs`         | shows a file in the tab's preview from outside the plugin (an agent's pane) and the peek action |
+| `src/peek.rs`         | shows a file in the tab's preview, or a folder in its explorer, from outside the plugin (an agent's pane) and the peek action |
 | `src/explorer/`       | explorer pane: tree (pure), drawing, settings view, keys and mouse, update and setup dialogs |
 | `src/preview/`        | preview pane: text, Markdown, images, hex dump, Diff view; find, selection, edit mode, review notes, live reload |
 | `src/search/`         | Go to file (fuzzy) and Search in files (text/regex, globs)                                   |

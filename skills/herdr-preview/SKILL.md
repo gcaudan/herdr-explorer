@@ -48,3 +48,4 @@ separated by commas.
 - Markdown shows as source: give source line numbers.
 - `--diff` marks the rows of the places' lines (whole lines only), and also accepts a deleted file.
 - `--last` takes the repository's changed file written last, in place of a file (`--diff --last`: its changes).
+- A folder in place of a file (`peek src/core`) reveals it in the tab's explorer and prints `Explorer: <folder>`.

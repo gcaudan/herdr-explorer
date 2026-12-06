@@ -180,7 +180,7 @@ fn toggle_opens_the_explorer_on_the_left_then_hands_the_focus_back() {
     f.tab(&[("w1:p1", None), ("w1:p7", None)]);
     f.layout("w1:p1");
     f.answer(
-        "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --no-focus",
+        "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --env EXPLORER_SEEN=0 --no-focus",
         OPENED,
     );
     for c in [
@@ -198,7 +198,7 @@ fn toggle_opens_the_explorer_on_the_left_then_hands_the_focus_back() {
             "pane list --workspace w1",
             "pane layout --pane w1:p1",
             "workspace list",
-            "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --no-focus",
+            "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --env EXPLORER_SEEN=0 --no-focus",
             // (32 + 2) / 100 of the pane, its left part: 0.5 - 0.34
             "pane resize --pane w1:p1 --direction left --amount 0.160000",
             "pane swap --source-pane w1:p9 --target-pane w1:p1",
@@ -215,7 +215,7 @@ fn toggle_docked_on_the_right_splits_the_top_right_pane() {
     f.set("HERDR_PLUGIN_CONTEXT_JSON", CTX);
     f.tab(&[("w1:p1", None), ("w1:p7", None)]);
     f.layout("w1:p1");
-    let open = "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p7 --direction right --env EXPLORER_ROOT=/space --no-focus";
+    let open = "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p7 --direction right --env EXPLORER_ROOT=/space --env EXPLORER_SEEN=0 --no-focus";
     f.answer(open, OPENED);
     for c in ["pane focus --direction left --pane w1:p9", "tab focus w1:t2"] {
         f.answer(c, "{}");
@@ -284,7 +284,7 @@ fn toggle_leaves_the_panes_renamed_with_a_plugin_label() {
     f.tab(&[("w1:p1", Some("Explorer")), ("w1:p7", None)]);
     f.answer("pane process-info --pane w1:p1", SHELL);
     f.layout("w1:p1");
-    let open = "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --no-focus";
+    let open = "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --env EXPLORER_SEEN=0 --no-focus";
     f.answer(open, OPENED);
     let out = f.run("hook", &["--toggle"]);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
@@ -336,7 +336,7 @@ fn a_new_tab_gets_the_explorer_unless_auto_open_is_off() {
     f.set("HERDR_PLUGIN_EVENT_JSON", r#"{"data":{"tab":{"tab_id":"w1:t1","workspace_id":"w1"}}}"#);
     f.tab(&[("w1:p1", None)]);
     f.layout("w1:p1");
-    let open = "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --no-focus";
+    let open = "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/space --env EXPLORER_SEEN=0 --no-focus";
     f.answer(open, OPENED);
     for c in [
         "pane swap --source-pane w1:p9 --target-pane w1:p1",
@@ -463,7 +463,7 @@ fn restore_reopens_the_panes_herdr_left_as_shells() {
         .unwrap();
     f.layout("w1:p1");
     let open = format!(
-        "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT={} --no-focus",
+        "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT={} --env EXPLORER_SEEN=0 --no-focus",
         home.display()
     );
     f.answer(&open, OPENED);
@@ -482,6 +482,39 @@ fn restore_reopens_the_panes_herdr_left_as_shells() {
     assert!(!calls.contains(&"pane close w1:p5".to_string()), "{calls:?}");
     assert!(calls.contains(&open), "{calls:?}");
     assert_eq!(calls.last().map(String::as_str), Some("pane list --workspace w1"), "swept at the end");
+}
+
+#[test]
+fn restore_keeps_the_root_a_reveal_left() {
+    // The explorer showed a folder outside its space folder: reopened on it, with the root to go back to, even gone.
+    let f = Fake::new("hook-restore-back");
+    let home = f.tmp.path.join("space");
+    let away = f.tmp.path.join("away");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&away).unwrap();
+    f.tab(&[("w1:p2", Some("Explorer")), ("w1:p1", None)]);
+    f.answer("pane process-info --pane w1:p2", SHELL);
+    std::fs::create_dir_all(f.state.join("panes")).unwrap();
+    let saved = format!(r#"{{"home":"{}","root":"{}","back":"/gone"}}"#, home.display(), away.display());
+    std::fs::write(f.state.join("panes/w1_p2.json"), saved).unwrap();
+    f.layout("w1:p1");
+    let open = format!(
+        "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT={} --env EXPLORER_TREE={} --env EXPLORER_BACK=/gone --env EXPLORER_SEEN=0 --no-focus",
+        home.display(),
+        away.display()
+    );
+    f.answer(&open, OPENED);
+    for c in [
+        "pane close w1:p2",
+        "pane swap --source-pane w1:p9 --target-pane w1:p1",
+        "pane focus --direction right --pane w1:p9",
+        "tab focus w1:t2",
+    ] {
+        f.answer(c, "{}");
+    }
+    let out = f.run("hook", &["--restore"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+    assert!(f.calls().contains(&open), "{:?}", f.calls());
 }
 
 #[test]
@@ -569,14 +602,69 @@ fn peek_shows_the_file_at_its_places() {
     let out = f.run("peek", &["--diff", "gone.txt"]);
     assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "Preview (diff): gone.txt\n".into()));
     assert_eq!(request(&f).get("view").and_then(Value::as_str), Some("diff"));
-    let out = f.run("peek", &["."]);
+    // A folder has no changes to show: a file only.
+    let out = f.run("peek", &["--diff", "."]);
     assert_eq!((out.status.code(), text(&out.stderr)), (Some(1), format!("peek: not a file: {dir}\n")));
+}
+
+#[test]
+fn peek_reveals_a_folder_in_the_tab_explorer() {
+    let mut f = Fake::new("peek-folder");
+    f.set("HERDR_PANE_ID", "w1:p1");
+    f.tab(&[("w1:p1", None), ("w1:p2", Some("Explorer"))]);
+    mark(&f, &["w1:p2"]);
+    let sub = f.tmp.path.join("src/core");
+    std::fs::create_dir_all(&sub).unwrap();
+    let out = f.run("peek", &["src/core:12"]);
+    assert_eq!(
+        (out.status.code(), text(&out.stdout)),
+        (Some(0), "Explorer: src/core\n".into()),
+        "{}",
+        text(&out.stderr)
+    );
+    let r = json::parse(&std::fs::read_to_string(f.state.join("explorer-w1_t1.json")).unwrap()).unwrap();
+    assert_eq!(r.get("folder").and_then(Value::as_str), Some(sub.display().to_string().as_str()));
+    // Never asked of the preview, which would take it for a file.
+    assert!(!f.state.join("preview-w1_t1.json").exists());
+    // A terminal renamed Explorer is not the explorer.
+    std::fs::remove_dir_all(f.state.join("panes")).unwrap();
+    let out = f.run("peek", &["src"]);
+    assert_eq!((out.status.code(), text(&out.stderr)), (Some(1), "peek: Cannot open the explorer\n".into()));
+}
+
+#[test]
+fn peek_opens_the_explorer_on_a_folder_when_the_tab_has_none() {
+    let mut f = Fake::new("peek-folder-open");
+    f.set("HERDR_PANE_ID", "w1:p1");
+    f.tab(&[("w1:p1", None), ("w1:p7", None)]);
+    f.layout("w1:p1");
+    let dir = f.tmp.path.display().to_string();
+    std::fs::create_dir_all(f.tmp.path.join("docs")).unwrap();
+    let open = format!(
+        "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/work --env EXPLORER_REVEAL={dir}/docs --env EXPLORER_SEEN=0 --no-focus"
+    );
+    f.answer(&open, OPENED);
+    for c in [
+        "pane swap --source-pane w1:p9 --target-pane w1:p1",
+        "pane focus --direction right --pane w1:p9",
+        "tab focus w1:t2",
+    ] {
+        f.answer(c, "{}");
+    }
+    let out = f.run("peek", &[&format!("{dir}/docs")]);
+    assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "Explorer: docs\n".into()), "{}", text(&out.stderr));
+    let calls = f.calls();
+    assert!(calls.contains(&open), "{calls:?}");
+    // Opened without the focus, given back to the terminal and the tab shown.
+    assert!(calls.contains(&"pane focus --direction right --pane w1:p9".to_string()), "{calls:?}");
+    assert!(!f.state.join("explorer-w1_t1.json").exists());
 }
 
 #[test]
 fn peek_says_what_is_wrong_with_its_use() {
     let mut f = Fake::new("peek-use");
-    let usage = "peek: usage: peek [--diff] <file>[:<line>[-<line>][:<col>-<col>],…] | [--diff] --last | --url\n";
+    let usage =
+        "peek: usage: peek [--diff] <file>[:<line>[-<line>][:<col>-<col>],…] | <folder> | [--diff] --last | --url\n";
     let out = f.run("peek", &["a.txt"]);
     assert_eq!((out.status.code(), text(&out.stderr)), (Some(2), "peek: run it from a herdr pane\n".into()));
     f.set("HERDR_PANE_ID", "w1:p1");

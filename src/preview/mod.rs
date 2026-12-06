@@ -206,11 +206,6 @@ fn saved_tabs(text: Option<String>) -> PaneTabs {
     Tabs { list, current }
 }
 
-/// The modification time of a file in milliseconds, 0 when missing (fs.Stats' mtimeMs).
-fn mtime_ms(file: &str) -> f64 {
-    std::fs::metadata(file).ok().and_then(|m| m.modified().ok()).map_or(0.0, crate::core::clock::ms)
-}
-
 /// Runs the pane: the process's exit code.
 pub fn run(_args: &[String]) -> i32 {
     worker::quiet_panics();
@@ -380,7 +375,7 @@ impl Preview {
         let request = if self.tab.is_empty() { None } else { actions::request_file(&self.tab) };
         if let Some(file) = &request {
             if handed.is_none() {
-                self.seen = mtime_ms(file);
+                self.seen = exec::mtime_ms(file);
             }
             self.requests = Some(Watch::new(file, Duration::from_millis(200)));
         }
@@ -722,7 +717,7 @@ impl Preview {
     /// A request of the explorer or the search: a file shown in its tab, the temporary one, or a new one.
     fn take(&mut self) {
         let Some(file) = self.requests.as_ref().map(|w| w.file().to_string()) else { return };
-        let t = mtime_ms(&file);
+        let t = exec::mtime_ms(&file);
         if t == 0.0 || t == self.seen {
             return;
         }

@@ -1,0 +1,10 @@
+# Outside the space folder, the root it left gone meanwhile: escape goes back to the space folder.
+size 60 16
+file README.md # Hello\n
+file ../other/notes.txt notes\n
+state settings.json {"glyphs":"unicode","theme":"dark","updateCheck":false,"follow":false}
+env EXPLORER_TREE=$ROOT/other
+env EXPLORER_BACK=$ROOT/gone
+start
+keys escape
+until 2800

@@ -3,7 +3,7 @@
 ## Header
 
 The header shows the root folder's name in capitals and bold, in bold italic when **Set as root**
-moved the tree away from the tab's folder. After an action, a short message replaces it: `✓` done (2 s), `·`
+moved the tree away from the tab's folder or it shows a [folder revealed](#reveal-a-folder) outside it. After an action, a short message replaces it: `✓` done (2 s), `·`
 nothing to do (2 s), `✕` in red failed (4 s), `⋯` running. The preview and source control show their messages the
 same way, in their bottom line, cut to leave room for the pill and the gear on the right, which are clickable:
 
@@ -54,7 +54,7 @@ The last column is the action's name in [`keys.json`](../configuration.md#config
 | `right` `l`              | unfold a folder, or go to its first child when already open                    | `expand` |
 | `left` `h`               | fold a folder, or go to the parent folder                                      | `collapse` |
 | `m` `menu` `shift+f10`   | action menu of the selected row                                                | `menu` |
-| `escape` `q`             | close the menu, the filter, the changed files view or the page shown, else the explorer and the tab's preview | `close` |
+| `escape` `q`             | close the menu, the filter, the changed files view or the page shown, leave a folder revealed outside the space folder (see [Reveal a folder](#reveal-a-folder)), else the explorer and the tab's preview | `close` |
 | `r`                      | refresh                                                                        | `refresh` |
 | `<` / `>`                | 4 columns wider / narrower (hold to repeat), kept for the next explorers       | `wider` / `narrower` |
 | `shift+right` / `shift+left` | the same, docked on the left (swapped when docked on the right): each pushes the inner border its way | `wider` / `narrower` |
@@ -155,6 +155,26 @@ Source control asks the same way.
    odt ods odp zip 7z rar gz tgz mp3 mp4 wav mkv avi mov`) open with the system application.
 3. Everything else goes to the editor. A double-click never runs an executable or a script.
 
+## Reveal a folder
+
+[`peek <folder>`](../usage.md#show-a-file-from-an-agent-or-a-script), or a `ctrl`+click on a `file://` link to a
+folder, shows the folder in the tab's explorer, opening the explorer when the tab has none, without taking the focus:
+
+- **Under the tree root**: every folder is folded, then the folders down to it and the folder itself are unfolded,
+  and the folder is selected.
+- **Under the tab's folder** (the root moved away with **Set as root**): the same, once the root is back at the
+  tab's folder.
+- **Elsewhere**: the folder becomes the root for a while, unfolded, its name in bold italic in the header. A line at
+  the bottom, `↩ Outside <folder>`, names the root it left; `escape`, the close key (`q`) or a click on that line
+  goes back to it (to the tab's folder when it is gone). **Set as root**, **Up one level** (`backspace`), **Back to
+  the space folder**, **Follow** when it moves the root, or another folder revealed under the tab's folder leave it
+  as well. It comes back after a herdr restart while the folder exists.
+
+A question open in the explorer (a name being typed, a confirmation, a choice) is answered first: the folder is
+revealed once it closes. An open menu is closed, and the filter and the changed files view are left; with the
+settings or the key help open, the tree changes behind them. A folder on a network share, or behind a link to one,
+is not shown.
+
 ## Action menu (on a file or folder)
 
 | Item                     | Shown for                         | Action                                                       |
@@ -195,7 +215,7 @@ added since the last commit, and untracked files, go to the trash instead of bei
 
 New file…, New folder…, Go to file…, Search in files…, Source control and Changed files only (or All files) in a
 repository (outside one, Source control opens the repository of the selected entry), Open folder
-(Reveal in Explorer), Copy path, Up one level, Back to the space folder (after **Set as root**),
+(Reveal in Explorer), Copy path, Up one level, Back to the space folder (after **Set as root** or a folder revealed outside it),
 Refresh, Settings….
 
 ## Settings (`,` or the gear icon)
@@ -284,7 +304,7 @@ collapse and menu; the key of settings opens **Settings…**. A long menu scroll
 - **Refresh**: the tree follows file changes (at most every 250 ms; only the top level in `$HOME`, one of its parents
   or the filesystem root) and changes of git's index or HEAD, with a full rescan every 30 s. Expanded folders are
   remembered per tree root.
-- **Tree root**: the root chosen with **Set as root** or `backspace` comes back after a herdr restart.
+- **Tree root**: the root chosen with **Set as root** or `backspace`, or a folder revealed outside it with its *Outside* line, comes back after a herdr restart (the line then leads to the space folder when the root it names is gone).
 - **Follow the terminal folder**: when on, the explorer checks every 2 s the folder of the terminal next to it
   (that of its running program when herdr knows it) and reveals it. Only the explorer of the tab herdr shows checks;
   the others look again as soon as their tab is shown. A folder outside the tree root but inside the

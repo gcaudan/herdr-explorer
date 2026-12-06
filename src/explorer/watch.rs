@@ -1,11 +1,12 @@
 //! What the explorer watches: the repository and its git status, the refresh when files change, and the terminal
 //! it follows (its folder, the files the panes ask for).
 
-use super::{Explorer, Then, big, mtime_ms, rel_of, rel_under};
+use super::{Explorer, Then, big, rel_of, rel_under};
 use crate::core::actions;
 use crate::core::exec::{self, Opts};
 use crate::core::paths;
 use crate::core::screen::{self};
+use crate::core::watch::Watch;
 use crate::json::{self, Value};
 use crate::sys::Watcher;
 use std::time::{Duration, Instant};
@@ -410,14 +411,10 @@ impl Explorer {
 
     /// The tab's request file changed: a file to reveal.
     pub(super) fn request(&mut self) {
-        let Some((w, seen)) = &mut self.requests else { return };
-        let file = w.file().to_string();
-        let t = mtime_ms(&file);
-        if self.stopped || t == 0.0 || t == *seen {
+        if self.stopped {
             return;
         }
-        *seen = t;
-        let req = exec::read_text(&file).ok().and_then(|t| json::parse(&t).ok()).unwrap_or(Value::Null);
+        let Some(req) = new_request(&mut self.requests) else { return };
         if req.get("reveal") != Some(&Value::Bool(true)) {
             return;
         }
@@ -429,6 +426,30 @@ impl Explorer {
         self.reveal_rel(&rel_of(&self.root, target));
         self.render();
     }
+
+    /// The explorer's own request file changed: a folder to reveal (peek), once no question is open (reveal_pending,
+    /// at the next tick).
+    pub(super) fn reveal_request(&mut self) {
+        if self.stopped {
+            return;
+        }
+        let Some(req) = new_request(&mut self.reveal_requests) else { return };
+        if let Some(folder) = req.get("folder").and_then(Value::as_str) {
+            self.pending_reveal = Some(folder.to_string());
+        }
+    }
+}
+
+/// The request of a watched request file (slot), once: None when its time is the one last seen, or it is gone or
+/// unreadable.
+fn new_request(slot: &mut Option<(Watch, f64)>) -> Option<Value> {
+    let (w, seen) = slot.as_mut()?;
+    let t = exec::mtime_ms(w.file());
+    if t == 0.0 || t == *seen {
+        return None;
+    }
+    *seen = t;
+    exec::read_text(w.file()).ok().and_then(|text| json::parse(&text).ok())
 }
 
 /// What follows a look for the repository.

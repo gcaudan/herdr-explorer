@@ -1,14 +1,16 @@
-//! The `peek` subcommand: shows a file in the preview of the tab it runs in, for an agent, a script or a
-//! key binding.
+//! The `peek` subcommand: shows a file in the preview of the tab it runs in, or a folder in its explorer, for an
+//! agent, a script or a key binding.
 //!   peek <file>[:<places>] the file, scrolled to the first place and the places highlighted: 12, 12-14, 12:5-18
 //!                          (columns of line 12), several separated by commas (12-14,30,42:5-18)
 //!   peek --last            the changed file of the repository written last (the peek action)
 //!   peek --diff …          the same, showing the file's git changes (the preview's Diff view) at the places
 //!   peek --url             the link clicked in a terminal (HERDR_PLUGIN_CLICKED_URL, the open-link action): a
 //!                          file:// URL, or a path[:places] the terminal's folder resolves
+//!   peek <folder>          the folder revealed in the explorer's tree, unfolded and selected (hook::reveal)
 //!
 //! Run from a herdr pane (an agent's terminal): the preview of that pane's tab shows the file, opened next to it when
-//! there is none. Prints what it showed, or why not, with exit code 1 (2: wrong use).
+//! there is none; its explorer shows a folder, opened when there is none. Prints what it showed, or why not, with exit
+//! code 1 (2: wrong use).
 
 use crate::core::actions::{self, Shown};
 use crate::core::exec::{self, Opts, own_label};
@@ -148,6 +150,18 @@ fn mark_value(m: &Mark) -> Value {
     Value::Obj(vec![("from".into(), n(m.from)), ("to".into(), n(m.to)), ("a".into(), n(m.a)), ("b".into(), n(m.b))])
 }
 
+/// A network share (\\host\share), or any other \\ path (\\?\, \\.\, WSL's \\wsl$): refused before anything reaches
+/// it, as Windows would send a share the user's credentials. Links to them are refused too (remote_link).
+fn is_share(p: &str) -> bool {
+    p.starts_with(r"\\")
+}
+
+/// Whether peek's argument is on a share, checked before the file's places are looked for: for --last, the working
+/// folder git would run in.
+fn on_share(arg: &str, cwd: &str) -> bool {
+    is_share(&if arg == "--last" { cwd.to_string() } else { paths::resolve(&[cwd, arg]) })
+}
+
 fn peek(mut args: Vec<String>) -> Result<(), Fail> {
     // Found in the absolute folders of PATH: on Windows a bare name would run a herdr.exe of the working directory.
     if exec::herdr().is_none() {
@@ -170,7 +184,13 @@ fn peek(mut args: Vec<String>) -> Result<(), Fail> {
         args[0] = arg;
     }
     if args.len() != 1 || args[0] == "--help" || args[0] == "-h" {
-        return fail("usage: peek [--diff] <file>[:<line>[-<line>][:<col>-<col>],…] | [--diff] --last | --url", 2);
+        return fail(
+            "usage: peek [--diff] <file>[:<line>[-<line>][:<col>-<col>],…] | <folder> | [--diff] --last | --url",
+            2,
+        );
+    }
+    if on_share(&args[0], &cwd) {
+        return fail(format!("network share, not shown: {}", if args[0] == "--last" { &cwd } else { &args[0] }), 1);
     }
     let (abs, marks) = if args[0] == "--last" {
         (last(&cwd)?, Vec::new())
@@ -181,11 +201,22 @@ fn peek(mut args: Vec<String>) -> Result<(), Fail> {
         }
     };
     let line = marks.first().map_or(0.0, |m| m.from as f64);
+    if is_share(&abs) {
+        return fail(format!("network share, not shown: {abs}"), 1);
+    }
     // A deleted file still has changes to show.
     if exec::remote_link(&abs, "") {
         return fail(format!("link to a network share, not shown: {abs}"), 1);
     }
     match std::fs::metadata(&abs) {
+        // A folder: revealed in the tree, its places, which only a file has, left aside.
+        Ok(meta) if meta.is_dir() && !diff => {
+            if let Some(err) = crate::hook::reveal(&pane, &abs) {
+                return fail(err, 1);
+            }
+            println!("Explorer: {}", actions::relative_to(Some(&cwd), &abs));
+            return Ok(());
+        }
         Ok(meta) if !meta.is_file() => return fail(format!("not a file: {abs}"), 1),
         Ok(_) => {}
         Err(_) if !diff => return fail(format!("no such file: {abs}"), 1),
@@ -211,4 +242,19 @@ fn peek(mut args: Vec<String>) -> Result<(), Fail> {
     let places = if places.is_empty() { places } else { format!(":{places}") };
     println!("Preview{}: {}{places}", if diff { " (diff)" } else { "" }, actions::relative_to(Some(&cwd), &abs));
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::on_share;
+
+    #[test]
+    fn a_share_is_refused_from_the_path_given() {
+        assert!(on_share(r"\\host\share\a.txt", r"C:\proj"));
+        assert!(on_share(r"\\?\C:\proj\a.txt", r"C:\proj"));
+        assert!(on_share("--last", r"\\host\share\proj"));
+        assert!(on_share("a.txt", r"\\host\share\proj"));
+        assert!(!on_share("--last", r"C:\proj"));
+        assert!(!on_share("a.txt", r"C:\proj"));
+    }
 }

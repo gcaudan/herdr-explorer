@@ -122,7 +122,9 @@ Inputs reach a pane through `--env` variables of `herdr plugin pane open`:
 | Variable | Read by | Meaning |
 |---|---|---|
 | `EXPLORER_ROOT` | explorer, preview, search, scm, diff | the pane's folder |
-| `EXPLORER_TREE` | explorer | the tree root, when *Set as root* moved it |
+| `EXPLORER_TREE` | explorer | the tree root, when *Set as root* or a reveal moved it |
+| `EXPLORER_BACK` | explorer | the root to go back to, while the tree shows a revealed folder outside it |
+| `EXPLORER_REVEAL` | explorer | a folder to reveal once the tree is loaded (`peek <folder>` opening the explorer) |
 | `EXPLORER_FILE` | preview, scm, diff, edit | the file to show, select or edit |
 | `EXPLORER_LINE` | preview | the line to scroll to (1-based) |
 | `EXPLORER_MARKS` | preview | the parts to highlight (JSON, see [Preview requests](#preview-requests)) |
@@ -130,7 +132,7 @@ Inputs reach a pane through `--env` variables of `herdr plugin pane open`:
 | `EXPLORER_KEEP` | preview | `1`: the file opens in a kept tab rather than the temporary one |
 | `EXPLORER_TABS` | preview | the tabs to restore, `{ list, current }` (JSON), after a herdr restart or a self-restart |
 | `EXPLORER_TAB` | preview | the tab id, which names its request file |
-| `EXPLORER_SEEN` | preview | the last request handled, across a restart; on opening, the request file as it was, to take the requests made while the preview starts |
+| `EXPLORER_SEEN` | preview, explorer | the last request handled, across a restart; on opening, the request file as it was, to take the requests made while the pane starts |
 | `EXPLORER_SHOW` | preview | a commit, stash or tag of source control to show (JSON), also across a self-restart |
 | `EXPLORER_REVIEW` | scm, preview | for source control, the tab reviewed; for a preview, `1` when it sits beside source control |
 | `EXPLORER_ORIGIN` | search | the tab the search was opened from, whose preview gets the result opened |
@@ -212,6 +214,15 @@ tab. The tab list itself (`src/core/tabs.rs`: open, keep, close, next, the strip
 tested; the preview keeps each tab's scroll, view and marks beside it, and saves the list with its pane state, which
 `hook --restore` gives back as `EXPLORER_TABS`. At most 50 tabs: past it, the one furthest from the new tab goes.
 
+`peek <folder>` goes through `hook::reveal` instead: if the tab has an explorer, it writes `{ folder }` to
+`explorer-<tab id>.json`, which the explorer watches like the preview its file; otherwise it opens an explorer, on
+the folder of the pane peek runs in, with `EXPLORER_REVEAL`, and `EXPLORER_SEEN` the request file's time then. The
+explorer handles a request once no prompt, confirmation or choice is open (an open menu is closed; `reveal_folder`):
+a folder under the root, or under the tab folder (the root goes back to it), is shown with only its ancestors expanded; any
+other folder becomes the root, and the root it replaced is kept as `back` (in the pane state, so a restart keeps it)
+for the *Outside* line at the bottom of the tree, which `escape`, `q` or a click leave. A separate request file keeps
+the preview from ever taking a folder for a file to show.
+
 Editing (`i`) keeps a `buffer::Editor` in the tab: the lines, the cursor and selection, and the undo history. Its
 pure logic is in `src/core/buffer.rs` and tested: reading (UTF-8 only, at most 2 MB, line endings detected),
 cursor columns over wide characters and tabs, the changed lines (Myers' diff of the lines' hashes against the text
@@ -277,6 +288,7 @@ restart on the new code when its version changes (see [Launcher and self-restart
 | Explorer        | a watch on the git folder for `index` and `HEAD` (commit, stage, branch switch); outside a repository, on that of each repository of the root's folders, whose status alone is read again, as after a change in its folder |
 | Explorer        | a 30 s safety rescan, every repository read again. A `.git` appearing later (`git init`, clone), in the root or one of its folders, is detected |
 | Explorer        | `settings.json`, `keys.json` and `update.json`, watched through their folder (`core::watch`: one watch per folder for the process, made again once when the system tells it lost the folder, removed or moved away, or when a look at the folder every 30 s finds another one there) |
+| Explorer        | the tab's request file (`explorer-<tab id>.json`, a folder `peek` asks to reveal), watched through its folder (`core::watch`) |
 | Explorer        | the folder of the neighbouring terminal, polled every 2 s when **Follow** is on and herdr shows the explorer's tab (`shown-tab`, below) |
 | Preview         | the file shown, the tab's request file and `settings.json` (Images), watched through their folder (`core::watch`, so a folder removed and made again, by a build or a branch switch, is watched again). The file is reloaded 80 ms after its first change not reloaded yet, so a file written without a pause is reloaded too |
 | Source control  | the git folder (`index`, `HEAD`, `ORIG_HEAD`, `FETCH_HEAD`, `MERGE_HEAD`, `packed-refs`, `stash`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`), the common git folder and `refs/` (worktrees), the working tree on macOS and Windows (`.git` left out: `git status` 250 ms after a change, at most once a second), a 30 s poll (5 s without the working tree's watch, always on Linux, where inotify would take a watch per folder), and focus |
@@ -326,7 +338,7 @@ signals come from a thread of their own.
   aside), the pane waits 2 s, so that an update has written every file. Then
   it checks every second until the pane is idle (see [Pane restart](installation.md#pane-restart)).
 - To restart, the child releases the terminal and sends the launcher what the next process must show
-  (`EXPLORER_TREE` for the explorer; `EXPLORER_FILE`, `EXPLORER_ROOT`, `EXPLORER_LINE` and
+  (`EXPLORER_TREE`, `EXPLORER_BACK`, `EXPLORER_REVEAL` and `EXPLORER_SEEN` for the explorer; `EXPLORER_FILE`, `EXPLORER_ROOT`, `EXPLORER_LINE` and
   `EXPLORER_SEEN`, `EXPLORER_MARKS`, `EXPLORER_VIEW` and `EXPLORER_TABS` for the preview), then exits with code
   **75**. The launcher starts the binary again with that environment, in the same terminal, so the pane keeps its
   id, place and width. It starts `bin/herdr-explorer` by its path, which after an update is the new binary (the old

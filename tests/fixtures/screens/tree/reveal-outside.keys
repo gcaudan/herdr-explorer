@@ -1,0 +1,11 @@
+# A folder peek opened the explorer for, outside the space folder: the root for a while, unfolded, the line at the
+# bottom saying so.
+size 60 16
+file README.md # Hello\n
+file src/main.rs fn main() {}\n
+file ../other/notes.txt notes\n
+dir ../other/sub
+state settings.json {"glyphs":"unicode","theme":"dark","updateCheck":false,"follow":false}
+env EXPLORER_REVEAL=$ROOT/other
+start
+until 2800

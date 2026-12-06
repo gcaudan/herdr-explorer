@@ -143,6 +143,7 @@
 | `Cannot start <cmd>: a batch file needs cmd`     | (Editor pane, Windows) a `.cmd` or `.bat` editor or source control tool is refused: give an `.exe` |
 | `Cannot open the editor` / `the preview` / `the search` / `source control`, `Cannot show changes` | herdr refused to open the pane: check that it runs and is 0.9.4 or later |
 | `Cannot preview`                                 | herdr did not report the pane's tab, or the request file could not be written     |
+| `Cannot reveal`, `Cannot open the explorer`      | (`peek <folder>`) herdr did not report the pane's tab, the request file of the tab's explorer could not be written, or the explorer could not open |
 | `Invalid name`                                   | empty, absolute, containing a control character, or leaving the folder (`..`)     |
 | `Already exists`                                 | choose another name                                                                |
 | `Cannot create` / `rename` / `duplicate` / `delete: <code>` | file system error (`EACCES`, `EPERM`…)                                  |
@@ -230,8 +231,10 @@
 | `cannot find the plugin's state folder: open a new tab once so that the explorer saves it` | the hook has not saved the state folder yet. Open a tab |
 | `run it from a herdr pane` (code 2)                                     | `HERDR_PANE_ID` is not set                                          |
 | `not in a git repository`, `git status failed`, `no changed file`       | `--last` outside a repository, or with no modified, added or untracked file |
-| `no such file: <path>`, `not a file: <path>`                            | the path does not exist (allowed with `--diff`), or is a folder    |
+| `no such file: <path>`, `not a file: <path>`                            | the path does not exist (allowed with `--diff`), or is neither a file nor a folder (a device, a pipe), or a folder given with `--diff` |
 | `not a local file: <link>`                                              | (`--url`) the link is not a `file://` URL of this host, or no link was clicked |
 | `link to a network share, not shown: <path>`                            | the file is a link (or sits behind one) to `\\host\share`, never followed, see [Security](../SECURITY.md#windows) |
+| `network share, not shown: <path>`                                      | the path (for `--last`, the pane's folder) starts with `\\` (a network share `\\host\share`, `\\?\`, `\\.\`, `\\wsl$`), refused before anything reaches it, see [Security](../SECURITY.md#windows) |
 | `wrong place: <place>`, `usage: …` (code 2)                             | a place such as `14-12`, `0` or `12:18-5`, or wrong arguments       |
 | `Cannot preview`, `Cannot open the preview`                             | see [Explorer and preview](#explorer-and-preview)                  |
+| `Cannot reveal`, `Cannot open the explorer`                             | see [Explorer and preview](#explorer-and-preview)                  |

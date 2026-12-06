@@ -1,0 +1,15 @@
+# A folder asked for while a name is typed: revealed once the field closes.
+size 60 16
+file README.md # Hello\n
+file src/main.rs fn main() {}\n
+file src/deep/a.txt a\n
+dir docs
+state settings.json {"glyphs":"unicode","theme":"dark","updateCheck":false,"follow":false}
+herdr pane get {"result":{"pane":{"pane_id":"w1:p2","tab_id":"t1","workspace_id":"w1"}}}
+start
+keys down R
+wait 300
+state explorer-t1.json {"folder":"$ROOT/work/src/deep"}
+wait 800
+keys escape
+until 2800

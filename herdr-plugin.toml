@@ -100,12 +100,12 @@ command = ["bin/herdr-explorer", "peek", "--last"]
 
 [[actions]]
 id = "open-link"
-title = "Preview the file of a clicked link"
+title = "Show the file or folder of a clicked link"
 command = ["bin/herdr-explorer", "peek", "--url"]
 
-# Ctrl-click on a file:// hyperlink (OSC 8) in any pane: the file in the tab's preview.
+# Ctrl-click on a file:// hyperlink (OSC 8) in any pane: the file in the tab's preview, a folder in its explorer.
 [[link_handlers]]
 id = "file"
-title = "Preview the file"
+title = "Show the file or folder"
 pattern = "^file://"
 action = "open-link"

@@ -107,8 +107,9 @@ saved, and the explorer's width falls back to 32 columns.
 | `update.json`          | `checkedAt`, the repository checked (`repo`), the `latest` release found with its changes (`notes`) and page (`url`), the version skipped (`skip`), the version the explorers last ran (`seen`), and the last update seen (`updated`: `{ from, to, t }`) |
 | `resizing`             | the pane resizing itself, for half a second: the panes it moves let it put them back         |
 | `setup-offered`        | present once the explorer has offered the [setup](installation.md#setup)                    |
-| `panes/<pane id>.json` | per pane of the plugin, written when it starts (`{}` for the panes that keep nothing), which tells it apart from a pane the user gave one of its labels: the explorer's tab folder (`home`) and tree root (`root`), the preview's `file`, `root`, `line` and tabs (`tabs`) |
+| `panes/<pane id>.json` | per pane of the plugin, written when it starts (`{}` for the panes that keep nothing), which tells it apart from a pane the user gave one of its labels: the explorer's tab folder (`home`), tree root (`root`) and, while it shows a [folder outside](usage/explorer.md#reveal-a-folder), the root to go back to (`back`), the preview's `file`, `root`, `line` and tabs (`tabs`) |
 | `preview-<tab id>.json`| the last file the explorer, the search or `peek` asked the tab's preview to show           |
+| `explorer-<tab id>.json`| the last folder `peek` asked the tab's explorer to reveal: `{ folder }` |
 | `notes-<tab id>.json`  | the tab's review notes, removed once sent, each with the text of its lines (`anchor`) and `stale` once they are gone |
 | `scope-<tab id>.json`  | the tab's [diff scope](usage/changes.md#diff-scope), `{ kind, rev }`, absent for HEAD                |
 | `turn-<tab id>.json`   | the working tree when the tab's agent last started working: `{ pane, top, tree, t, ended }`  |
@@ -118,9 +119,9 @@ saved, and the explorer's width falls back to 32 columns.
 | `pulls/<hash>.json`    | the last list of open pull requests of a repository (hash of its folder), shown in source control's [PRs view](usage/source-control.md) while `gh` answers |
 | `index/`               | the copies of the git index the [Last agent turn](usage/changes.md#diff-scope) scope works on; those unused for a week are removed at startup |
 
-`settings.json`, `expanded.json`, `width`, `update.json`, `search.json`, `resizing`, `preview-*.json`, `notes-*.json`, `review-*.json`, `search-*.json`, `scope-*.json`, `turn-*.json`, `viewed-*.json`,
+`settings.json`, `expanded.json`, `width`, `update.json`, `search.json`, `resizing`, `preview-*.json`, `explorer-*.json`, `notes-*.json`, `review-*.json`, `search-*.json`, `scope-*.json`, `turn-*.json`, `viewed-*.json`,
 `panes/*.json`, `pulls/*.json` and `keys.json` (in the config folder) are written to a temporary file and then renamed, so a pane never reads them half-written. When a tab or a space closes, and again at herdr
-startup, the files of tabs and panes that no longer exist are deleted (`notes-*.json`, `preview-*.json`, `review-*.json`, `search-*.json`, `scope-*.json`, `turn-*.json`, `viewed-*.json`, `panes/*.json`),
+startup, the files of tabs and panes that no longer exist are deleted (`notes-*.json`, `preview-*.json`, `explorer-*.json`, `review-*.json`, `search-*.json`, `scope-*.json`, `turn-*.json`, `viewed-*.json`, `panes/*.json`),
 except those written in the last 10 seconds, which a tab opened meanwhile may already use.
 
 ### Config folder

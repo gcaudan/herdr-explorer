@@ -50,7 +50,9 @@ impl Explorer {
 
     pub(super) fn body_height(&self) -> i64 {
         let s = &self.state;
-        self.size().1 as i64 - 1 - i64::from(s.filter.is_some() || s.prompt.is_some() || s.changed)
+        self.size().1 as i64
+            - 1
+            - i64::from(s.filter.is_some() || s.prompt.is_some() || s.changed || self.back.is_some())
     }
 
     /// The tree, with the name being typed in it (Rename, New file), then at the bottom the prompt, its keys or the
@@ -116,6 +118,8 @@ impl Explorer {
             lines.push(self.filter_line(w));
         } else if self.state.changed {
             lines.push(self.changed_line(w));
+        } else if let Some(back) = &self.back {
+            lines.push(self.back_line(back, w));
         }
         if let Some(menu) = &mut self.state.menu {
             menu.draw(&mut lines, w as i64, h as i64);
@@ -277,6 +281,19 @@ impl Explorer {
             seg(format!("  {}", count(n, "file", "files")), fg(c().dim)),
         ];
         self.with_hint(left, "all files", w)
+    }
+
+    /// The line of a folder revealed outside the space folder (peek): outside which root, and how to go back to it
+    /// (escape, the close key, or a click on the line).
+    fn back_line(&self, back: &str, w: usize) -> String {
+        let base = paths::basename(back, None);
+        let name = if base.is_empty() { back.to_string() } else { base };
+        let left = vec![
+            seg(" ↩ ", fg(c().blue)),
+            seg("Outside", fg(c().blue)),
+            seg(format!(" {}", ui::clean(&name)), fg(c().dim)),
+        ];
+        self.with_hint(left, "back", w)
     }
 
     fn row(&self, r: &Entry, w: usize, selected: bool) -> String {

@@ -9,7 +9,7 @@ pub const PANES: [&str; 6] = ["tree", "preview", "search", "scm", "diff", "edit"
 
 const USAGE: &str = "usage: herdr-explorer pane <tree|preview|search|scm|diff|edit> [args]
        herdr-explorer hook [--restore|--closed|--agent|--focused|--toggle|--search|--scm]
-       herdr-explorer peek <file>[:<places>] | --last | --diff ... | --url
+       herdr-explorer peek <file>[:<places>] | <folder> | --last | --diff ... | --url
        herdr-explorer setup
        herdr-explorer --version";
 

@@ -159,8 +159,12 @@ contains spaces or control characters is refused; the others pass after `--end-o
   this documentation in the browser, never an address taken from a file; the plugin opens nothing in a browser that
   is not a plain `https://` address.
 - **`herdr-explorer peek`** shows, in the preview, a regular file the caller names: anything the user can read, as
-  the preview already does, never a folder or a device. An agent calling it changes what you see, not what is run. It writes the
-  request file of the state folder only, whose path it reads from `state-dir` in the plugin's config folder.
+  the preview already does, never a device; a folder is only revealed in the tab's explorer tree, as if you browsed
+  to it (opening the explorer when the tab has none). A path starting with `\\` (a network share `\\host\share`,
+  `\\?\`, `\\.\`, WSL's `\\wsl$`), file or folder, is refused before anything reaches it, as links to them are, and so
+  is `--last` run in a folder there. An agent calling it changes what you see, not what is run. It writes the tab's
+  request files of the state folder only (`preview-<tab>.json`, `explorer-<tab>.json`), whose path it reads from
+  `state-dir` in the plugin's config folder.
 - **Ctrl-clicked links**: herdr hands the plugin only `file://` hyperlinks. A link naming another host than this
   machine (or `localhost`) is refused, since on Windows it would reach a network share; the file then shows as with
   `peek`, never run.

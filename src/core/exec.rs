@@ -1207,9 +1207,10 @@ pub fn own_labelled(p: &Value, label: &str) -> bool {
 }
 
 /// What a tab keeps in the state folder, one file per tab and kind: <kind>-<tab id>.json. The kinds: the review notes
-/// (notes), the preview's requests (actions), the diff scope and the agent's last turn (scope), the files viewed
-/// (viewed), the panes of the tabs of their own (edit, review, search: actions::hold_tab).
-pub const TAB_KINDS: [&str; 8] = ["edit", "notes", "preview", "review", "scope", "search", "turn", "viewed"];
+/// (notes), the preview's and the explorer's requests (actions), the diff scope and the agent's last turn (scope), the
+/// files viewed (viewed), the panes of the tabs of their own (edit, review, search: actions::hold_tab).
+pub const TAB_KINDS: [&str; 9] =
+    ["edit", "explorer", "notes", "preview", "review", "scope", "search", "turn", "viewed"];
 
 fn tab_name(kind: &str, tab: &str) -> String {
     format!(
@@ -1491,6 +1492,11 @@ fn save_keys(all: &Value) -> bool {
         })
         .collect();
     write_atomic(&file, format!("{{\n{}\n}}\n", lines.join(",\n")))
+}
+
+/// A file's modification time in ms, 0 when missing (watchFile's stat, fs.Stats' mtimeMs).
+pub fn mtime_ms(file: &str) -> f64 {
+    std::fs::metadata(file).ok().and_then(|m| m.modified().ok()).map_or(0.0, crate::core::clock::ms)
 }
 
 #[cfg(all(test, unix))]

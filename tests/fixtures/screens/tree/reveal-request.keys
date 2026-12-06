@@ -1,0 +1,14 @@
+# A folder peek asks the running explorer for, through its request file: a request older than the explorer is left
+# alone, the new one revealed.
+size 60 16
+file README.md # Hello\n
+file docs/guide.md # Guide\n
+file src/main.rs fn main() {}\n
+file src/deep/a.txt a\n
+state settings.json {"glyphs":"unicode","theme":"dark","updateCheck":false,"follow":false}
+state explorer-t1.json {"folder":"$ROOT/work/docs"}
+herdr pane get {"result":{"pane":{"pane_id":"w1:p2","tab_id":"t1","workspace_id":"w1"}}}
+start
+wait 500
+state explorer-t1.json {"folder":"$ROOT/work/src/deep"}
+until 2800
