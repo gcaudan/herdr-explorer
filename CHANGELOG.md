@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/gcaudan/herdr-explorer/compare/v1.1.0...v1.2.0) (2026-12-20)
+
+
+### Features
+
+* reveal a folder in the tab's explorer with peek ([#43](https://github.com/gcaudan/herdr-explorer/issues/43)) ([3d5ec2b](https://github.com/gcaudan/herdr-explorer/commit/3d5ec2b0b5f9e1e944a74deb632b0bcd6c18c40b))
+
 ## [1.1.0](https://github.com/gcaudan/herdr-explorer/compare/v1.0.1...v1.1.0) (2026-11-04)
 
 
