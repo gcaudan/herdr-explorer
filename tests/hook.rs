@@ -637,26 +637,31 @@ fn peek_opens_the_explorer_on_a_folder_when_the_tab_has_none() {
     let mut f = Fake::new("peek-folder-open");
     f.set("HERDR_PANE_ID", "w1:p1");
     f.tab(&[("w1:p1", None), ("w1:p7", None)]);
-    f.layout("w1:p1");
+    // The user types in p7 while the agent peeks from p1, its tab in the background (t2 shown).
+    let layout = r#"{"layout":{"area":{"width":200},"focused_pane_id":"w1:p7","panes":[{"pane_id":"w1:p1","rect":{"x":0,"y":0,"width":100}},{"pane_id":"w1:p7","rect":{"x":100,"y":0,"width":100}}]}}"#;
+    f.answer("pane layout --pane w1:p1", layout);
     let dir = f.tmp.path.display().to_string();
     std::fs::create_dir_all(f.tmp.path.join("docs")).unwrap();
     let open = format!(
         "plugin pane open --plugin gcaudan.explorer --entrypoint tree --placement split --target-pane w1:p1 --direction right --env EXPLORER_ROOT=/work --env EXPLORER_REVEAL={dir}/docs --env EXPLORER_SEEN=0 --no-focus"
     );
     f.answer(&open, OPENED);
-    for c in [
-        "pane swap --source-pane w1:p9 --target-pane w1:p1",
-        "pane focus --direction right --pane w1:p9",
-        "tab focus w1:t2",
-    ] {
+    for c in ["pane swap --source-pane w1:p9 --target-pane w1:p1", "tab focus w1:t2"] {
         f.answer(c, "{}");
     }
+    // p7 has no pane above or below it: reached from its left neighbour.
+    f.answer("pane neighbor --pane w1:p7 --direction left", r#"{"neighbor":{"neighbor_pane_id":"w1:p1"}}"#);
+    f.answer("pane focus --direction right --pane w1:p1", r#"{"focus":{"focused_pane_id":"w1:p7"}}"#);
     let out = f.run("peek", &[&format!("{dir}/docs")]);
     assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "Explorer: docs\n".into()), "{}", text(&out.stderr));
     let calls = f.calls();
     assert!(calls.contains(&open), "{calls:?}");
-    // Opened without the focus, given back to the terminal and the tab shown.
-    assert!(calls.contains(&"pane focus --direction right --pane w1:p9".to_string()), "{calls:?}");
+    // The swap gave the focus to the explorer and showed the tab: the focus back on p7, never on the terminal split,
+    // and the tab the user was viewing shown again.
+    let focus: Vec<&String> = calls.iter().filter(|c| c.starts_with("pane focus")).collect();
+    assert_eq!(focus, ["pane focus --direction right --pane w1:p1"], "{calls:?}");
+    assert!(calls.iter().any(|c| c == "tab focus w1:t2"), "{calls:?}");
+    assert!(!calls.iter().any(|c| c.starts_with("pane neighbor --pane w1:p7 --direction right")), "{calls:?}");
     assert!(!f.state.join("explorer-w1_t1.json").exists());
 }
 

@@ -128,6 +128,9 @@ fn open(panes: &[Value], tab: &Value, root: Option<String>, start: Start) -> R<S
         corner.as_ref().and_then(|c| panes.iter().find(|p| p.get("pane_id") == c.get("pane_id"))).unwrap_or(first);
     let target_id = str_of(target, "pane_id");
     let before = focused_tab()?;
+    // The pane the tab has the focus on, the tab in the background too: peek gives it back (see the end).
+    let had = layout.get("focused_pane_id").filter(|p| p.truthy()).map(json::text);
+    let reveal = start.reveal.is_some();
 
     let root = root.unwrap_or_else(|| str_of(target, "cwd"));
     // The tab's reveal request file as it is now: one written while the explorer starts is still taken, an older one
@@ -166,13 +169,19 @@ fn open(panes: &[Value], tab: &Value, root: Option<String>, start: Start) -> R<S
     }
 
     // herdr only splits to the right or downwards: swap to move the explorer to the left.
-    // The swap leaves focus on the left, so give it back to the terminal, which displays this tab;
-    // then return to the tab the user was viewing.
+    // The swap gives the focus to its source pane, the explorer, and shows its tab: give the focus back to the
+    // terminal, which displays this tab; then return to the tab the user was viewing.
     if !right {
         herdr(&["pane", "swap", "--source-pane", &explorer, "--target-pane", &target_id])?;
     }
     let _ = settle_preview(panes, tab, &explorer);
-    herdr(&["pane", "focus", "--direction", if right { "left" } else { "right" }, "--pane", &explorer])?;
+    if !reveal {
+        herdr(&["pane", "focus", "--direction", if right { "left" } else { "right" }, "--pane", &explorer])?;
+    } else if let Some(had) = had.filter(|_| !right) {
+        // peek leaves the focus on the pane that had it, which may not be the terminal split (the user typing
+        // elsewhere while an agent peeks).
+        focus_back(&had);
+    }
     if let Some(before) = before.filter(|b| b.truthy() && b != tab) {
         herdr(&["tab", "focus", &json::text(&before)])?;
     }
@@ -229,6 +238,21 @@ pub fn run(args: &[String]) -> i32 {
     match hook(args) {
         Ok(()) => 0,
         Err(Thrown) => 1,
+    }
+}
+
+/// Gives the focus back to a terminal pane: herdr focuses a pane by its id only for plugin panes, and by direction
+/// otherwise. From each of the pane's neighbours towards it, until herdr says it has the focus.
+fn focus_back(pane: &str) {
+    for (to, back) in [("up", "down"), ("down", "up"), ("left", "right"), ("right", "left")] {
+        let Ok(found) = herdr(&["pane", "neighbor", "--pane", pane, "--direction", to]) else { continue };
+        let Some(next) = found.get("neighbor").and_then(|n| n.get("neighbor_pane_id")).filter(|n| n.truthy()) else {
+            continue;
+        };
+        let Ok(res) = herdr(&["pane", "focus", "--direction", back, "--pane", &json::text(next)]) else { continue };
+        if res.get("focus").and_then(|f| f.get("focused_pane_id")).is_some_and(|f| json::text(f) == pane) {
+            return;
+        }
     }
 }
 
