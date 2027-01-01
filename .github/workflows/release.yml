@@ -30,7 +30,7 @@ jobs:
       # Creates the tag and the draft release when the push merges the release pull request (draft and
       # force-tag-creation in release-please-config.json), otherwise opens or updates the pull request.
       - id: rp
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
 
       # The manifest must parse and carry the version release-please set, as the update check reads it. Both files
       # are read at the same ref, so a branch not yet updated still gives a consistent answer.
